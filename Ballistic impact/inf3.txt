@@ -1,0 +1,123 @@
+# ------------------------ INITIALIZATION ----------------------------
+units metal
+dimension	3
+boundary        p	p	p
+atom_style 	atomic
+read_data          l300d20.data
+
+pair_style hybrid eam/alloy lj/cut 3.0 airebo/morse 3.0
+pair_coeff * * airebo/morse CH.airebo-m H C  NULL
+
+pair_coeff 	 * * eam/alloy fe.eam.alloy NULL NULL Fe
+
+
+#pair_coeff	1	3	lj/cut	0.0409 2.9635	#	c_2-fe
+
+
+
+
+pair_coeff	1	3	lj/cut	0.0171    3.6297	#	c_2-fe													
+pair_coeff	2	3	lj/cut	0.00416    2.5109	#	hn2-fe	 
+
+
+neighbor        2 bin
+neigh_modify    every 10 delay 0 check no
+
+region  30  block     INF INF INF INF 30 INF     units box
+group bullet region 30
+
+region  40  block     INF INF INF INF INF 25   units box
+group samp region 40
+
+min_style          cg 
+min_modify         dmax 0.4 
+#minimize           1e-8 1e-10 20000 50000
+
+
+
+reset_timestep	0 
+timestep 0.0005
+
+
+velocity samp create 300 39849 mom yes rot yes dist gaussian
+
+
+fix 20 samp nve
+fix 64 samp langevin 300.0 300.0 0.05  904297
+
+thermo 100
+
+
+compute myTemp samp temp
+
+thermo 100
+thermo_style custom step temp c_myTemp pe ke press
+
+dump           1 all atom 30 nvt3.lammpstrj
+run             4000
+
+########################################################################
+unfix 20
+unfix 64
+
+variable erate equal 1.0e-2
+
+variable ly equal 40
+variable v0 equal -v_erate*v_ly # Unit cell stretch velocity
+fix 2 samp deform 1 y vel ${v0} units box 
+fix		888 samp nve
+fix 66 samp langevin 300.0 300.0 0.05  904297
+
+run 400
+
+unfix 2
+unfix 888
+unfix 66
+undump 1
+
+
+reset_timestep	0 
+timestep 0.0005
+
+velocity   bullet set 0 0 -10.21   sum no units box
+
+
+compute        pm bullet property/atom vz
+compute vyb bullet reduce ave c_pm
+variable vr equal (-c_vyb*100)
+
+
+
+
+#FIX boundaries along x and z
+region  201  block     INF 10 INF INF INF INF      units box
+group xneg region 201
+region  202  block     290 INF INF INF INF INF      units box
+group xpos region 202
+
+region  203  block    INF INF  INF 10   INF INF     units box
+group yneg region 203
+region  204  block   INF INF   290 INF   INF INF     units box
+group ypos region 204
+
+group		boundary union xpos xneg ypos yneg
+group		mobile subtract samp boundary 
+
+fix 55 bullet nve
+fix 65 mobile nve
+
+
+# --------------output -------------------
+thermo 100
+
+compute myp samp temp
+
+thermo_style   custom step temp c_myp ke pe press  v_vr 
+
+dump jjjsshhjh all atom 400 impact.lammpstrj
+
+
+
+# -------------run number of timesteps -------------------
+
+run  200000
