@@ -1,0 +1,86 @@
+# ------------------------ INITIALIZATION ----------------------------
+units metal
+dimension	3
+boundary        p	p	p
+atom_style 	atomic
+
+
+
+read_data          et100.data
+
+pair_style airebo/morse 3.0
+pair_coeff * * CH.airebo-m H C  
+
+
+
+# ------------------------- SETTINGS ---------------------------------
+
+######################################
+# EQUILIBRATION 
+reset_timestep     0
+
+
+#############
+# Energy minimization
+min_style          cg 
+min_modify         dmax 0.4 
+minimize           1e-8 1e-10 20000 50000
+reset_timestep     0
+
+
+# Equilibration
+timestep 0.0005
+
+velocity all create 300 39849 mom yes rot yes dist gaussian
+fix 20 all nve
+fix 64 all langevin 300.0 300.0 0.05  904297
+
+compute        peratom all stress/atom NULL
+
+compute stre2 all reduce sum c_peratom[3]
+
+variable stress2 equal c_stre2/vol
+thermo 100
+
+
+thermo_style   custom step temp ke pe press v_stress2 lx ly lz density
+
+dump jjnbgmnh all atom 100 relax.lammpstrj
+
+run 50000
+
+
+# Stretching -
+unfix 20
+unfix 64
+
+undump jjnbgmnh
+reset_timestep 0
+
+
+timestep 0.0005
+variable erate equal 1.0e-2
+variable ly equal 100
+variable v0 equal v_erate*v_ly # Unit cell stretch velocity
+fix 2 all deform 1 z vel ${v0} units box 
+fix		888 all nve
+fix 66 all langevin 300.0 300.0 0.05  904297
+
+
+#calculate stress
+compute        peratomm all stress/atom NULL
+compute stre20 all reduce sum c_peratomm[3]
+
+
+variable stress22 equal c_stre20/(vol*10000)
+
+
+# Display thermo
+thermo 1000
+thermo_style custom step temp ke lx ly lz v_stress22
+
+
+
+dump jjnbmnh all atom 100 tr0.lammpstrj
+run  80000000
+
